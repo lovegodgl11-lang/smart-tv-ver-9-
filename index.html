@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Smart tv ver 9</title><meta name="title" content="Smart tv ver 9"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Token Display</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+    
+    <!-- YouTube IFrame API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap');
+        
+        html, body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #030712; /* gray-950 */
+            color: #f9fafb; /* gray-50 */
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        .digital-font { 
+            font-family: 'Orbitron', sans-serif; 
+        }
+        
+        .highlight-update {
+            animation: flash 1.2s ease-out;
+        }
+        
+        @keyframes flash {
+            0% { background-color: rgba(79, 70, 229, 0.3); } /* indigo-600 with opacity */
+            100% { background-color: transparent; }
+        }
+
+        .light {
+            width: 1.5rem; /* 24px */
+            height: 1.5rem; /* 24px */
+            border-radius: 50%;
+            background-color: #374151; /* gray-700 */
+            transition: all 0.3s ease;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5) inset;
+        }
+        .light.red { background-color: #ef4444; box-shadow: 0 0 15px #ef4444; }
+        .light.yellow { background-color: #f59e0b; box-shadow: 0 0 15px #f59e0b; }
+        .light.green { background-color: #22c55e; box-shadow: 0 0 15px #22c55e; }
+
+        .footer-list li {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes marquee {
+            0%   { transform: translateX(0); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee {
+            animation: marquee 40s linear infinite;
+        }
+        .marquee-item {
+            margin: 0 1.5rem;
+            display: inline-block;
+        }
+
+        @keyframes scroll-up {
+            from { transform: translateY(0%); }
+            to { transform: translateY(-50%); }
+        }
+        .animate-scroll-up {
+            animation: scroll-up 30s linear infinite;
+        }
+
+        .transition-all {
+            transition-property: all;
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+            transition-duration: 500ms;
+        }
+    </style>
+
+
+    <audio id="music-player" crossorigin="anonymous"></audio>
+
+    <div id="main-container" class="w-full h-full flex hidden">
+        <!-- Token Display container -->
+        <div id="token-container">
+            <div id="token-display-container" class="flex flex-col h-full">
+                <!-- News Ticker / Marquee -->
+                <header id="marquee-container" class="w-full bg-gray-900 py-3 overflow-hidden whitespace-nowrap border-b-2 border-indigo-500/30 text-lg">
+                    <div id="marquee-text" class="inline-block">
+                        <!-- Customer data will be injected here by JavaScript -->
+                    </div>
+                </header>
+
+                <!-- Main Display Area (On Deck, Up Next, etc.) -->
+                <div class="flex-1 flex items-center justify-center p-2 md:p-6">
+                    <footer class="w-full bg-gray-900/50 grid grid-cols-1 md:grid-cols-5 gap-4 md:gap-6 relative">
+                        <!-- Up Next List -->
+                        <div class="md:col-span-1 hidden md:block">
+                            <h2 class="text-xl md:text-2xl font-bold text-yellow-400 border-b-2 border-yellow-400/50 pb-2 mb-4 text-center">Up Next</h2>
+                            <div class="h-48 overflow-hidden relative">
+                                <ul id="next-up-list" class="footer-list space-y-2 absolute top-0 left-0 w-full"></ul>
+                            </div>
+                        </div>
+                        
+                        <!-- On Deck Display (Center) -->
+                        <div id="on-deck-display" class="md:col-span-3 flex flex-col items-center justify-center text-center rounded-lg transition-opacity duration-500">
+                            <h2 class="text-[clamp(1.5rem,4vh,2.5rem)] font-bold uppercase tracking-widest text-yellow-400">On Deck</h2>
+                            <p id="on-deck-token" class="digital-font text-[clamp(4rem,10vh,8rem)] font-black my-1 text-white leading-none">-</p>
+                            <p id="on-deck-name" class="text-[clamp(1.5rem,4vh,2.5rem)] font-bold text-gray-300">-</p>
+                             <div id="on-deck-eta-container" class="hidden flex items-center justify-center gap-6 mt-2">
+                                <div class="flex items-center space-x-3">
+                                    <div id="light-red" class="light"></div>
+                                    <div id="light-yellow" class="light"></div>
+                                    <div id="light-green" class="light"></div>
+                                </div>
+                                <p id="on-deck-eta-display" class="text-[clamp(2rem,6vh,4rem)] digital-font tracking-widest text-white"></p>
+                            </div>
+                             <div id="no-one-waiting-message" class="hidden text-center text-lg text-gray-500 mt-4">
+                                <p>Queue is empty.</p>
+                            </div>
+                        </div>
+                        
+                        <!-- Recently Called List -->
+                        <div class="md:col-span-1 hidden md:block">
+                            <h2 class="text-xl md:text-2xl font-bold text-green-400 border-b-2 border-green-400/50 pb-2 mb-4 text-center">Recently Called</h2>
+                            <div class="h-48 overflow-hidden relative opacity-75">
+                                <ul id="recent-list" class="footer-list space-y-2 absolute top-0 left-0 w-full"></ul>
+                            </div>
+                        </div>
+
+                        <!-- Now Playing Banner -->
+                        <div id="now-playing-banner" class="hidden absolute bottom-0 left-0 right-0 bg-black/50 p-2 text-center text-white transition-transform duration-300 translate-y-full">
+                            <p class="flex items-center justify-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M18 3a1 1 0 00-1.196-.98l-10 2A1 1 0 006 5v9.114A4.369 4.369 0 005 14c-1.657 0-3 1.343-3 3s1.343 3 3 3 3-1.343 3-3V7.82l8-1.6v5.894A4.37 4.37 0 0015 12c-1.657 0-3 1.343-3 3s1.343 3 3 3 3-1.343 3-3V4a1 1 0 00-.804-.98l-10-2z"></path></svg>
+                                <span id="now-playing-text"></span>
+                            </p>
+                        </div>
+                    </footer>
+                </div>
+                
+                <!-- Bottom "Now Serving" Bar -->
+                <main class="w-full bg-gray-900 py-3 border-t-2 border-indigo-500/30">
+                    <div id="serving-display" class="w-full max-w-5xl mx-auto flex items-center justify-center gap-x-12 px-4">
+                         <div class="text-left">
+                            <h1 class="text-xl font-bold uppercase tracking-widest text-indigo-400">Now Serving</h1>
+                            <p id="serving-name" class="text-3xl font-bold text-gray-300">-</p>
+                        </div>
+                        <p id="serving-token" class="digital-font text-8xl font-black text-white leading-none">-</p>
+                    </div>
+                    
+                    <div id="no-serving-message" class="hidden text-center text-xl text-gray-500 py-8">
+                        <p>Waiting for the next customer...</p>
+                    </div>
+                </main>
+            </div>
+        </div>
+        <!-- YouTube Player container -->
+        <div id="youtube-container">
+            <div id="youtube-player" class="w-full h-full"></div>
+        </div>
+    </div>
+
+    <!-- Home Screen Overlay -->
+    <div id="home-screen-view" class="fixed inset-0 flex flex-col items-center justify-center z-40 text-center p-8" style="background: radial-gradient(circle, rgba(19,26,48,1) 0%, rgba(3,7,22,1) 100%);">
+        <div id="clock" class="digital-font text-8xl md:text-9xl font-black text-white mb-4">00:00:00</div>
+        <p class="text-2xl md:text-3xl text-gray-400">Waiting for content from reception...</p>
+    </div>
+    
+    <!-- Video Player Overlay -->
+    <div id="video-overlay" class="hidden fixed inset-0 bg-black flex items-center justify-center z-50">
+        <video id="tv-video-player" class="w-full h-full"></video>
+    </div>
+
+    <!-- Mute/Unmute Button -->
+    <button id="mute-btn" class="fixed bottom-4 right-4 bg-white p-3 rounded-full shadow-lg z-[60] hover:bg-gray-200 transition-colors">
+        <svg id="unmuted-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+        </svg>
+        <svg id="muted-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l-4-4m0 4l4-4"></path>
+        </svg>
+    </button>
+    
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0_DQIiyaVQllFH4pxH1Dm3r2kFXXoOgc",
+            authDomain: "navrosetailorapp.firebaseapp.com",
+            databaseURL: "https://navrosetailorapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "navrosetailorapp"
+        };
+        
+        // --- Global State ---
+        let db;
+        let isMuted = false;
+        let lastServingToken = null;
+        let countdownInterval = null;
+        let serverTimeOffset = 0;
+        let audioPlayer;
+        let lastMediaCommandTimestamp = 0;
+        let lastSmartTvCommandTimestamp = 0;
+        let globalQueue = [];
+        let ytPlayer = null;
+        let clockInterval = null;
+        let currentLayout = 'home'; // 'home', 'token_only', 'split', 'full_tv', 'local-video'
+
+        // --- UI Element References ---
+        const mainContainer = document.getElementById('main-container');
+        const youtubeContainer = document.getElementById('youtube-container');
+        const tokenContainer = document.getElementById('token-container');
+        const servingTokenEl = document.getElementById('serving-token');
+        const servingNameEl = document.getElementById('serving-name');
+        const servingDisplayEl = document.getElementById('serving-display');
+        const noServingMessageEl = document.getElementById('no-serving-message');
+        const marqueeTextEl = document.getElementById('marquee-text');
+        const nextUpListEl = document.getElementById('next-up-list');
+        const recentListEl = document.getElementById('recent-list');
+        const onDeckTokenEl = document.getElementById('on-deck-token');
+        const onDeckNameEl = document.getElementById('on-deck-name');
+        const onDeckEtaContainerEl = document.getElementById('on-deck-eta-container');
+        const onDeckEtaDisplayEl = document.getElementById('on-deck-eta-display');
+        const noOneWaitingMessageEl = document.getElementById('no-one-waiting-message');
+        const homeScreenView = document.getElementById('home-screen-view');
+        const clockEl = document.getElementById('clock');
+        const videoOverlay = document.getElementById('video-overlay');
+        const tvVideoPlayer = document.getElementById('tv-video-player');
+
+        // --- Utility Functions ---
+        const getTodayDateString = () => new Date().toISOString().slice(0, 10);
+        const escapeHtml = (unsafe) => {
+            if (typeof unsafe !== 'string') return unsafe;
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        };
+        
+        // --- Core Functions ---
+        function speak(tokenNumber, customerName) {
+            if (isMuted || !('speechSynthesis' in window)) return;
+            const wasPlaying = audioPlayer && !audioPlayer.paused;
+            if (wasPlaying) audioPlayer.pause();
+            speechSynthesis.cancel();
+            
+            const textToSpeak = `Token number ${tokenNumber}, ${customerName}, please proceed to the counter.`;
+            const utterance = new SpeechSynthesisUtterance(textToSpeak);
+            utterance.lang = 'en-IN';
+            utterance.rate = 0.9;
+            utterance.onend = () => {
+                if (wasPlaying) audioPlayer.play().catch(e => console.error("Audio resume failed", e));
+            };
+            speechSynthesis.speak(utterance);
+        }
+
+        function updateCountdown(eta) {
+            if (countdownInterval) clearInterval(countdownInterval);
+            if (!eta) {
+                onDeckEtaContainerEl.classList.add('hidden');
+                return;
+            }
+            onDeckEtaContainerEl.classList.remove('hidden');
+
+            const update = () => {
+                const distance = eta - (new Date().getTime() + serverTimeOffset);
+                document.getElementById('light-red').classList.remove('red');
+                document.getElementById('light-yellow').classList.remove('yellow');
+                document.getElementById('light-green').classList.remove('green');
+
+                if (distance < 0) {
+                    clearInterval(countdownInterval);
+                    onDeckEtaDisplayEl.textContent = 'SOON';
+                    document.getElementById('light-green').classList.add('green');
+                    return;
+                }
+                const minutes = Math.floor(distance / 60000);
+                const seconds = Math.floor((distance % 60000) / 1000);
+                onDeckEtaDisplayEl.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                if (minutes > 5) document.getElementById('light-red').classList.add('red');
+                else if (minutes >= 1) document.getElementById('light-yellow').classList.add('yellow');
+                else document.getElementById('light-green').classList.add('green');
+            };
+            update();
+            countdownInterval = setInterval(update, 1000);
+        }
+        
+        function setView(layout) {
+            if (currentLayout === layout) return;
+            currentLayout = layout;
+
+            homeScreenView.classList.add('hidden');
+            mainContainer.classList.add('hidden');
+            videoOverlay.classList.add('hidden');
+            mainContainer.classList.remove('flex-col');
+            tokenContainer.className = '';
+            youtubeContainer.className = '';
+
+            if (layout !== 'local-video' && tvVideoPlayer.src) {
+                tvVideoPlayer.pause();
+                tvVideoPlayer.src = '';
+            }
+            if (layout !== 'split' && layout !== 'full_tv' && ytPlayer) {
+                ytPlayer.destroy();
+                ytPlayer = null;
+            }
+
+            switch(layout) {
+                case 'home':
+                    homeScreenView.classList.remove('hidden');
+                    break;
+                case 'token_only':
+                    mainContainer.classList.remove('hidden');
+                    tokenContainer.className = 'w-full h-full overflow-hidden shrink-0 transition-all';
+                    youtubeContainer.className = 'w-0 h-0 overflow-hidden shrink-0 transition-all';
+                    break;
+                case 'split':
+                    mainContainer.classList.remove('hidden');
+                    mainContainer.classList.add('flex-col');
+                    tokenContainer.className = 'w-full h-1/2 overflow-hidden shrink-0 transition-all';
+                    youtubeContainer.className = 'w-full h-1/2 bg-black overflow-hidden shrink-0 transition-all';
+                    break;
+                case 'full_tv':
+                    mainContainer.classList.remove('hidden');
+                    tokenContainer.className = 'w-0 h-0 overflow-hidden shrink-0 transition-all';
+                    youtubeContainer.className = 'w-full h-full bg-black overflow-hidden shrink-0 transition-all';
+                    break;
+                case 'local-video':
+                    videoOverlay.classList.remove('hidden');
+                    break;
+            }
+        }
+
+
+        function updateDisplay(queue) {
+            const servingCustomer = queue.find(c => c.status === 'Serving');
+            const waitingCustomers = queue.filter(c => c.status === 'Waiting').sort((a,b) => (a.priority === 'high' && b.priority !== 'high') ? -1 : (b.priority === 'high' && a.priority !== 'high') ? 1 : a.tokenNumber - b.tokenNumber);
+
+            const hasActiveCustomers = servingCustomer || waitingCustomers.length > 0;
+            if (currentLayout === 'home' && hasActiveCustomers) {
+                setView('token_only');
+            } else if (currentLayout === 'token_only' && !hasActiveCustomers) {
+                setView('home');
+            }
+
+            if (servingCustomer) {
+                servingDisplayEl.classList.remove('hidden');
+                noServingMessageEl.classList.add('hidden');
+                if (servingTokenEl.textContent !== String(servingCustomer.tokenNumber)) {
+                    servingTokenEl.textContent = servingCustomer.tokenNumber;
+                    servingNameEl.textContent = escapeHtml(servingCustomer.customerName);
+                    servingTokenEl.classList.add('highlight-update');
+                    servingNameEl.classList.add('highlight-update');
+                    setTimeout(() => {
+                        servingTokenEl.classList.remove('highlight-update');
+                        servingNameEl.classList.remove('highlight-update');
+                    }, 1200);
+                    if (lastServingToken !== servingCustomer.tokenNumber) {
+                        speak(servingCustomer.tokenNumber, servingCustomer.customerName);
+                        lastServingToken = servingCustomer.tokenNumber;
+                    }
+                }
+            } else {
+                servingDisplayEl.classList.add('hidden');
+                noServingMessageEl.classList.remove('hidden');
+                servingTokenEl.textContent = '-';
+                servingNameEl.textContent = '-';
+            }
+            
+            const onDeckCustomer = waitingCustomers[0];
+            const nextUpCustomers = waitingCustomers.slice(1, 6);
+
+            if (onDeckCustomer) {
+                noOneWaitingMessageEl.classList.add('hidden');
+                onDeckTokenEl.textContent = onDeckCustomer.tokenNumber;
+                onDeckNameEl.textContent = escapeHtml(onDeckCustomer.customerName);
+                updateCountdown(onDeckCustomer.eta);
+            } else {
+                onDeckTokenEl.textContent = '-';
+                onDeckNameEl.textContent = '-';
+                noOneWaitingMessageEl.classList.remove('hidden');
+                updateCountdown(null);
+            }
+            
+            nextUpListEl.innerHTML = nextUpCustomers.map(c => `<li class="flex justify-between items-center text-xl p-2 rounded-lg"><div class="flex items-center gap-4"><span class="font-bold text-2xl w-12 text-center">${c.tokenNumber}</span><span class="font-semibold">${escapeHtml(c.customerName)}</span></div></li>`).join('').repeat(2);
+            nextUpListEl.classList.toggle('animate-scroll-up', nextUpCustomers.length > 3);
+
+            const recentCustomers = queue.filter(c => ['Completed', 'Missed'].includes(c.status)).sort((a, b) => (b.servingTimestamp || b.timestamp) - (a.servingTimestamp || a.timestamp)).slice(0, 5);
+            recentListEl.innerHTML = recentCustomers.map(c => `<li class="flex justify-between items-center text-lg p-2 rounded-lg"><span class="font-bold text-xl">${c.tokenNumber}</span><span>${escapeHtml(c.customerName)}</span><span class="text-sm ${c.status === 'Missed' ? 'text-orange-400' : 'text-gray-400'}">${c.status}</span></li>`).join('').repeat(2);
+            recentListEl.classList.toggle('animate-scroll-up', recentCustomers.length > 3);
+
+            const marqueeCustomers = waitingCustomers;
+            if (servingCustomer) marqueeCustomers.unshift(servingCustomer);
+            marqueeTextEl.innerHTML = (marqueeCustomers.map(c => `<span class="marquee-item"><span class="font-bold text-indigo-400">${c.tokenNumber}</span>: ${escapeHtml(c.customerName)} <span class="text-yellow-400">(${c.status})</span></span>`).join('') || `<span class="marquee-item">Welcome!</span>`).repeat(2);
+            marqueeTextEl.classList.add('animate-marquee');
+        }
+
+        function setMuteState(shouldMute) {
+            isMuted = shouldMute;
+            document.getElementById('unmuted-icon').classList.toggle('hidden', isMuted);
+            document.getElementById('muted-icon').classList.toggle('hidden', !isMuted);
+            audioPlayer.muted = isMuted;
+            if (ytPlayer && typeof ytPlayer.mute === 'function') {
+                if (isMuted) ytPlayer.mute(); else ytPlayer.unMute();
+            }
+            if (isMuted) speechSynthesis.cancel();
+        }
+
+        window.onYouTubeIframeAPIReady = function() { /* Player is initialized on demand */ };
+
+        function initializeYouTubePlayer(params) {
+            if (ytPlayer && typeof ytPlayer.destroy === 'function') {
+                ytPlayer.destroy();
+                ytPlayer = null;
+            }
+            const playerVars = { 
+                'autoplay': 1, 
+                'controls': 0, 
+                'rel': 0, 
+                'showinfo': 0, 
+                'modestbranding': 1, 
+                'loop': 1, 
+                'mute': isMuted ? 1 : 0,
+                'suggestedQuality': params.quality || 'default' 
+            };
+            if (params.videoId) playerVars.playlist = params.videoId;
+            
+            ytPlayer = new YT.Player('youtube-player', {
+                height: '100%',
+                width: '100%',
+                videoId: params.videoId,
+                playerVars: { ...playerVars, listType: params.listType, list: params.list },
+                events: { 'onReady': (event) => event.target.playVideo() }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+                audioPlayer = document.getElementById('music-player');
+                audioPlayer.volume = 0.8;
+                document.getElementById('mute-btn').addEventListener('click', () => setMuteState(!isMuted));
+
+                clockInterval = setInterval(() => {
+                    if(clockEl) clockEl.textContent = new Date().toLocaleTimeString('en-US', { hour12: false });
+                }, 1000);
+                
+                const today = getTodayDateString();
+                const queueRef = db.ref(`queues/${today}`);
+                const mediaRef = db.ref(`mediaControls/${today}`);
+                const smartTvControlsRef = db.ref(`smartTvControls/${today}`);
+                const videoPlayerRef = db.ref(`videoPlayer/${today}`); // For local video
+
+                db.ref('.info/serverTimeOffset').on('value', (snap) => {
+                    serverTimeOffset = snap.val() || 0;
+                    queueRef.on('value', (snapshot) => {
+                        const data = snapshot.val() || {};
+                        globalQueue = Object.keys(data).map(key => ({ key, ...data[key] }));
+                        updateDisplay(globalQueue);
+                    });
+                });
+                
+                smartTvControlsRef.on('value', (snapshot) => {
+                    if (!snapshot.exists()) return;
+                    const data = snapshot.val();
+                    if (data.timestamp && data.timestamp > lastSmartTvCommandTimestamp) {
+                        lastSmartTvCommandTimestamp = data.timestamp;
+                        switch (data.command) {
+                            case 'set_layout':
+                                if (data.layout) setView(data.layout);
+                                break;
+                            case 'search_youtube':
+                                if (data.query) initializeYouTubePlayer({ listType: 'search', list: data.query, quality: data.quality });
+                                break;
+                            case 'play_youtube':
+                                if (data.videoId) initializeYouTubePlayer({ videoId: data.videoId, quality: data.quality });
+                                break;
+                            case 'control_youtube':
+                                if (!ytPlayer) break;
+                                if (data.action === 'toggle_play_pause') {
+                                    const state = ytPlayer.getPlayerState();
+                                    if (state === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
+                                    else ytPlayer.playVideo();
+                                } else if (data.action === 'set_volume' && typeof data.level !== 'undefined') {
+                                    ytPlayer.setVolume(data.level);
+                                } else if (data.action === 'set_quality' && data.quality) {
+                                    ytPlayer.setPlaybackQuality(data.quality);
+                                }
+                                break;
+                            case 'stop_youtube':
+                            case 'hide_youtube_search':
+                                if (ytPlayer && typeof ytPlayer.destroy === 'function') {
+                                  ytPlayer.destroy();
+                                  ytPlayer = null;
+                                }
+                                const hasActiveCustomers = globalQueue.some(c => ['Serving', 'Waiting'].includes(c.status));
+                                setView(hasActiveCustomers ? 'token_only' : 'home');
+                                break;
+                        }
+                    }
+                });
+                
+                 videoPlayerRef.on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    if (!data || !data.command) return;
+                    if (currentLayout !== 'full_tv') {
+                        setView('full_tv'); 
+                    }
+                    if (data.videoUrl && tvVideoPlayer.src !== data.videoUrl) {
+                        tvVideoPlayer.src = data.videoUrl;
+                    }
+                    if (data.command === 'play') tvVideoPlayer.play();
+                    else if (data.command === 'stop') {
+                        const hasActiveCustomers = globalQueue.some(c => ['Serving', 'Waiting'].includes(c.status));
+                        setView(hasActiveCustomers ? 'token_only' : 'home');
+                    }
+                });
+
+                mediaRef.on('value', (snapshot) => {
+                    if (!snapshot.exists()) return;
+                    const data = snapshot.val();
+                    if (typeof data.volume === 'number' && audioPlayer.volume !== data.volume) audioPlayer.volume = data.volume;
+                    if (data.timestamp && data.timestamp > lastMediaCommandTimestamp) {
+                        lastMediaCommandTimestamp = data.timestamp;
+                        if (data.trackUrl && audioPlayer.src !== data.trackUrl) audioPlayer.src = data.trackUrl;
+                        if (data.command === 'play' && audioPlayer.src && !isMuted) audioPlayer.play().catch(e => {});
+                        else if (data.command === 'pause' || data.command === 'stop') audioPlayer.pause();
+                    }
+                });
+
+            } catch (e) {
+                console.error("Initialization failed:", e);
+                document.body.innerHTML = `<div class="p-8 text-center text-red-500"><h1>Error</h1><p>The application could not be initialized.</p></div>`;
+            }
+        });
+    </script>
+
+<script src="./script.js"></script></body></html>
